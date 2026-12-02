@@ -1,0 +1,47 @@
+name: valuefindr
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: valuefindr
+      POSTGRES_USER: valuefindr
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "valuefindr", "-d", "valuefindr"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+    restart: unless-stopped
+  app:
+    build: .
+    image: valuefindr-local
+    env_file: .env
+    environment:
+      HOST: 0.0.0.0
+      PORT: 4173
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${PORT:-4173}:4173"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4173/api/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
+  worker:
+    image: valuefindr-local
+    env_file: .env
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
+    command: ["node", "server/worker.mjs"]
+    depends_on:
+      app:
+        condition: service_healthy
+    restart: unless-stopped
+volumes:
+  postgres_data:

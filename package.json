@@ -1,0 +1,15 @@
+{
+  "name": "valuefindr",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server/main.mjs",
+    "test": "node --test",
+    "collect": "node --env-file-if-exists=.env server/worker.mjs --once",
+    "worker": "node --env-file-if-exists=.env server/worker.mjs",
+    "benchmark": "node bench/run.mjs"
+  },
+  "dependencies": { "pg": "8.13.1" }
+}
