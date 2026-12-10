@@ -15,10 +15,43 @@ const statusBadge = status => badge(status[0].toUpperCase() + status.slice(1), [
 const actionCell = (label, action, id) => '<button type="button" class="table-action" data-action="' + action + '" data-id="' + esc(id) + '">' + esc(label) + icon('next', 14) + '</button>';
 const optional = (enabled, action) => enabled ? action : '';
 const search = (s, page, label) => '<div class="list-tools"><label class="search">' + icon('search', 17) +
-  '<input type="search" data-search="' + page + '" aria-label="' + esc(label) + '" placeholder="' + esc(label) + '" value="' + esc(s.search[page] ?? '') + '"></label></div>';
+  '<input type="search" data-search="' + page + '" aria-label="' + esc(label) + '" placeholder="' + esc(label) + '" value="' + esc(s.search[page] ?? '') +
+  '" autocomplete="off" enterkeyhint="search" spellcheck="false"></label></div>';
+const foldSearch = value => String(value ?? '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '')
+  .toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
+function oneEditApart(a, b) {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0, j = 0, edits = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; continue; }
+    if (++edits > 1) return false;
+    if (a.length > b.length) i++;
+    else if (b.length > a.length) j++;
+    else { i++; j++; }
+  }
+  return edits + Number(i < a.length || j < b.length) <= 1;
+}
 const filtered = (s, page, rows, lookup) => {
-  const query = (s.search[page] ?? '').trim().toLowerCase();
-  return query ? rows.filter(row => lookup(row).join(' ').toLowerCase().includes(query)) : rows;
+  const tokens = foldSearch(s.search[page] ?? '').split(/\\s+/).filter(Boolean);
+  if (!tokens.length) return rows;
+  return rows.map((row, index) => {
+    const fields = lookup(row).map(foldSearch).filter(Boolean);
+    const words = fields.flatMap(value => value.split(/\\s+/));
+    let score = 0;
+    const matches = tokens.every(token => {
+      const exactWord = words.includes(token);
+      const exactPhrase = fields.some(value => value.includes(token));
+      if (exactWord) score += 6;
+      else if (exactPhrase) score += 4;
+      else if (token.length >= 5 && /[a-z]/.test(token) && words.some(word => oneEditApart(token, word))) score += 1;
+      else return false;
+      return true;
+    });
+    if (matches && fields.some(value => value.includes(tokens.join(' ')))) score += 8;
+    return { row, index, score, matches };
+  }).filter(result => result.matches)
+    .sort((a, b) => b.score - a.score || a.index - b.index)
+    .map(result => result.row);
 };
 function paged(s, key, rows, headings, cells, noRows) {
   const pageSize = 40;
@@ -213,8 +246,13 @@ export function chartSeries(s) {
 
 export function products(s) {
   const rows = filtered(s, 'products', s.data.products, p => [p.name, p.brand, p.storage, p.category, p.model_number, p.ean]);
+  const query = (s.search.products ?? '').trim();
+  const summary = query ? number(rows.length) + (rows.length === 1 ? ' product match' : ' product matches') + ' for “' + esc(query) + '”' :
+    number(rows.length) + (rows.length === 1 ? ' product in catalogue' : ' products in catalogue');
   return header('Product database', 'Catalogue exact variants, specifications and conditions.', button('Match product', 'match', 'search', 'secondary') + conditional(s, 'Add product', 'new-product')) +
-    '<section class="panel">' + search(s, 'products', 'Search by product, brand or model') + paged(s, 'products', rows, ['Product', 'Category', 'Model number', 'Barcode', 'Condition', ''], row => [
+    '<section class="panel">' + search(s, 'products', 'Try “iPhone 11 128 GB”, a brand, model or barcode') +
+    '<p class="search-summary" role="status">' + summary + ' · searches across product name, brand, storage, category, model and barcode</p>' +
+    paged(s, 'products', rows, ['Product', 'Category', 'Model number', 'Barcode', 'Condition', ''], row => [
       productCell(row), esc(row.category), esc(row.model_number || '—'), esc(row.ean || '—'), badge(row.condition), actionCell('Details', 'view-product', row.id)
     ], 'No products found') + '</section>';
 }
