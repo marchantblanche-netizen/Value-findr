@@ -6,7 +6,9 @@ export async function openDatabase({ url, file = './data/valuefindr.sqlite' } = 
   let raw;
   let close;
   if (url) {
-    const { Pool } = await import('pg');
+    const postgres = await import('pg');
+    const Pool = postgres.Pool ?? postgres.default?.Pool;
+    if (typeof Pool !== 'function') throw new Error('PostgreSQL Pool driver is unavailable.');
     const pool = new Pool({ connectionString: url });
     raw = async work => {
       const client = await pool.connect();

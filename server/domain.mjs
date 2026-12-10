@@ -56,6 +56,48 @@ export function link(value, label) {
 }
 
 const fold = value => String(value ?? '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]/g, '');
+const searchWords = value => String(value ?? '').normalize('NFKD').toLowerCase()
+  .replace(/[^a-z0-9]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+const oneEditApart = (a, b) => {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0, j = 0, edits = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; continue; }
+    if (++edits > 1) return false;
+    if (a.length > b.length) i++;
+    else if (b.length > a.length) j++;
+    else { i++; j++; }
+  }
+  return edits + Number(i < a.length || j < b.length) <= 1;
+};
+export function rankSearch(rows, query, lookup) {
+  const tokens = searchWords(query);
+  if (!tokens.length) return rows;
+  return rows.map((row, index) => {
+    const fields = lookup(row).map(searchWords).filter(words => words.length);
+    const words = fields.flat();
+    const compactFields = fields.map(value => value.join(''));
+    const combined = fields.map(value => value.join(' ')).join(' ');
+    const compactCombined = compactFields.join('');
+    let score = 0;
+    const matches = tokens.every(token => {
+      if (words.includes(token)) { score += 6; return true; }
+      if (fields.some(value => value.join(' ').includes(token)) || compactFields.some(value => value.includes(token))) {
+        score += 4;
+        return true;
+      }
+      if (token.length >= 5 && /[a-z]/.test(token) && words.some(word => oneEditApart(token, word))) {
+        score += 1;
+        return true;
+      }
+      return false;
+    });
+    if (matches && (combined.includes(tokens.join(' ')) || compactCombined.includes(tokens.join('')))) score += 8;
+    return { row, index, score, matches };
+  }).filter(result => result.matches)
+    .sort((a, b) => b.score - a.score || a.index - b.index)
+    .map(result => result.row);
+}
 const storage = value => fold(value).replace(/^(\d+)g$/, '$1gb').replace(/^(\d+)t$/, '$1tb');
 
 export function matchProduct(products, identity) {

@@ -1,5 +1,6 @@
 import { badge, between, button, cell, day, empty, esc, field, header, icon, mean, median, moneyField, nameOf, number, options, panel, productCell, productIcon, rand, shortDay, table } from './ui.mjs';
 import { uploadForm } from './uploads.mjs';
+import { rankSearch } from '../server/domain.mjs';
 
 export const nav = [
   ['Overview', [['dashboard', 'Dashboard', 'dashboard']]],
@@ -17,42 +18,7 @@ const optional = (enabled, action) => enabled ? action : '';
 const search = (s, page, label) => '<div class="list-tools"><label class="search">' + icon('search', 17) +
   '<input type="search" data-search="' + page + '" aria-label="' + esc(label) + '" placeholder="' + esc(label) + '" value="' + esc(s.search[page] ?? '') +
   '" autocomplete="off" enterkeyhint="search" spellcheck="false"></label></div>';
-const foldSearch = value => String(value ?? '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '')
-  .toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
-function oneEditApart(a, b) {
-  if (Math.abs(a.length - b.length) > 1) return false;
-  let i = 0, j = 0, edits = 0;
-  while (i < a.length && j < b.length) {
-    if (a[i] === b[j]) { i++; j++; continue; }
-    if (++edits > 1) return false;
-    if (a.length > b.length) i++;
-    else if (b.length > a.length) j++;
-    else { i++; j++; }
-  }
-  return edits + Number(i < a.length || j < b.length) <= 1;
-}
-const filtered = (s, page, rows, lookup) => {
-  const tokens = foldSearch(s.search[page] ?? '').split(/\\s+/).filter(Boolean);
-  if (!tokens.length) return rows;
-  return rows.map((row, index) => {
-    const fields = lookup(row).map(foldSearch).filter(Boolean);
-    const words = fields.flatMap(value => value.split(/\\s+/));
-    let score = 0;
-    const matches = tokens.every(token => {
-      const exactWord = words.includes(token);
-      const exactPhrase = fields.some(value => value.includes(token));
-      if (exactWord) score += 6;
-      else if (exactPhrase) score += 4;
-      else if (token.length >= 5 && /[a-z]/.test(token) && words.some(word => oneEditApart(token, word))) score += 1;
-      else return false;
-      return true;
-    });
-    if (matches && fields.some(value => value.includes(tokens.join(' ')))) score += 8;
-    return { row, index, score, matches };
-  }).filter(result => result.matches)
-    .sort((a, b) => b.score - a.score || a.index - b.index)
-    .map(result => result.row);
-};
+const filtered = (s, page, rows, lookup) => rankSearch(rows, s.search[page] ?? '', lookup);
 function paged(s, key, rows, headings, cells, noRows) {
   const pageSize = 40;
   const last = Math.max(1, Math.ceil(rows.length / pageSize));

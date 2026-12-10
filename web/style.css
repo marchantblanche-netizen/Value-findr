@@ -446,3 +446,14 @@ input:focus, textarea:focus, select:focus {
     animation-iteration-count: 1 !important;
   }
 }
+
+.search-summary {
+  padding: 0 16px 12px;
+  color: #657087;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.search-summary:empty { display: none; }
+@media (max-width: 740px) {
+  .search-summary { padding: 0 13px 11px; }
+}
